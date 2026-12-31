@@ -23,7 +23,7 @@ The portfolio uses [Umami’s proxy setup](https://docs.umami.is/docs/bypass-ad-
 | `/u.js` | `https://umami.kueppers-brosch.de/script.js` |
 | `/api/send` | `https://umami.kueppers-brosch.de/api/send` |
 
-The rewrites match the production host only and skip cross-site or sibling-site fetches and requests with cookies or authorization headers. Filtering of pageview bodies happens in the app. A direct rewrite does not inspect arbitrary request bodies. The site uses `strict-origin` to keep query strings out of the HTTP referrer.
+The rewrites match the production host only and skip cross-site or sibling-site fetches and requests with authorization headers. `/api/send` also skips requests with cookies. `/u.js` accepts them because browsers attach same-origin cookies to the script request. Filtering of pageview bodies happens in the app. A direct rewrite does not inspect arbitrary request bodies. The site uses `strict-origin` to keep query strings out of the HTTP referrer.
 
 The [tracker configuration](https://docs.umami.is/docs/tracker-configuration) was checked against Umami 3.0.3. Automatic tracking is off. The router sends one [manual pageview](https://docs.umami.is/docs/tracker-functions) for home, each case study and the essay on entry or navigation. Anchors on the same page do not count again. The only payload fields are the portfolio website ID, hostname, sanitized URL and, on entry, an optional referring origin. The URL keeps approved labels for `utm_source`, `utm_medium`, `utm_campaign` and `utm_content`.
 

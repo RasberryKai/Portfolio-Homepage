@@ -15,9 +15,11 @@ assert.deepEqual(config.rewrites.map(({source,destination}) => [source, destinat
   ['/u.js','https://umami.kueppers-brosch.de/script.js'],
   ['/api/send','https://umami.kueppers-brosch.de/api/send']
 ])
-for (const {has, missing} of config.rewrites) {
+// Browsers send same-origin cookies with the script request, so /u.js must accept them.
+for (const {source, has, missing} of config.rewrites) {
   assert.deepEqual(has, [{type:'host', value:'kaikueppers[.]com'}])
-  assert.deepEqual(missing.map(rule => rule.key), ['sec-fetch-site','authorization','cookie'])
+  assert.deepEqual(missing.map(rule => rule.key), source === '/u.js' ?
+    ['sec-fetch-site','authorization'] : ['sec-fetch-site','authorization','cookie'])
 }
 assert.ok(config.headers[0].headers.some(h => h.key === 'Referrer-Policy' && h.value === 'strict-origin'))
 const files = readdirSync('dist', {recursive:true,withFileTypes:true})

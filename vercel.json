@@ -15,8 +15,7 @@
       "has": [{ "type": "host", "value": "kaikueppers[.]com" }],
       "missing": [
         { "type": "header", "key": "sec-fetch-site", "value": "cross-site|same-site" },
-        { "type": "header", "key": "authorization" },
-        { "type": "header", "key": "cookie" }
+        { "type": "header", "key": "authorization" }
       ]
     },
     {
