@@ -11,6 +11,17 @@ const expected = links.map(([source, label]) => ({
   source, destination:'/?utm_source=linkedin&utm_medium=profile&utm_content='+label, permanent:false
 }))
 assert.deepEqual(config.redirects, expected)
+assert.deepEqual(config.rewrites.map(({source,destination}) => [source, destination]), [
+  ['/u.js','https://umami.kueppers-brosch.de/script.js'],
+  ['/api/send','https://umami.kueppers-brosch.de/api/send']
+])
+for (const {has, missing} of config.rewrites) {
+  assert.deepEqual(has, [{type:'host', value:'kaikueppers[.]com'}])
+  for (const key of ['sec-gpc','dnt']) {
+    assert.ok(missing.some(rule => rule.key === key && new RegExp(rule.value).test('1')))
+  }
+}
+assert.ok(config.headers[0].headers.some(h => h.key === 'Referrer-Policy' && h.value === 'strict-origin'))
 const files = readdirSync('dist', {recursive:true,withFileTypes:true})
   .filter(entry => entry.isFile()).map(entry => (entry.parentPath+'/'+entry.name).slice(4))
 const text = files.filter(path => /\.(js|css|html)$/.test(path))
@@ -44,7 +55,7 @@ if (process.argv[2]) {
     assert.equal(response.status,200,path)
     assert.deepEqual(Buffer.from(await response.arrayBuffer()),readFileSync('dist'+path),path)
   }
-  for (const path of ['/from/unknown','/visits/script.js','/visits/event']) {
+  for (const path of ['/from/unknown','/u.js','/api/send']) {
     assert.equal((await request(path)).status,404)
   }
   console.log('PASS  Local production HTTP redirects, preview isolation and all built files')

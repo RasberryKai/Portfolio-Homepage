@@ -205,7 +205,7 @@ function AnalyticsNotice() {
     return () => window.removeEventListener('storage', sync)
   }, [])
   return <footer className="analytics-notice">
-    <span>I use Plausible to count page views, referring sites and campaign links without cookies.</span>
+    <span>I use self-hosted Umami to count page views, referring sites and campaign links without cookies.</span>
     <span aria-live="polite">
       {state === 'disabled' ? 'Analytics is off in this browser.' :
         state === 'session' ? 'Analytics is off for this visit.' :

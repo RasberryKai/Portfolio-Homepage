@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "npm run build && node tests/site.mjs && node tests/proxy.mjs && node tests/analytics.mjs && node tests/portfolio.mjs"
+    "test": "npm run build && node tests/site.mjs && node tests/analytics.mjs && node tests/portfolio.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^6.0.1",

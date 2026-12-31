@@ -12,7 +12,7 @@ function localRoutes(server) {
       res.writeHead(307, { Location: redirect.destination })
       return res.end()
     }
-    if (/^\/(from|visits|api)\//.test(pathname)) {
+    if (routes.rewrites.some(rule => rule.source === pathname) || /^\/(from|api)\//.test(pathname)) {
       res.writeHead(404)
       return res.end()
     }

@@ -20,7 +20,7 @@ Four product case studies and a short essay, at **[kaikueppers.com](https://kaik
 
 - **React 19 and Vite, with plain CSS.** No router or UI framework. Pages use hash links, so `/#lectern` opens that case study directly.
 - **Interactive examples.** The case studies include small demos, such as a flashcard review and a simulated trade. They use sample data and respect reduced-motion settings.
-- **Analytics without cookies.** Plausible runs through two small Vercel functions that forward only pageviews with an approved set of fields. It respects GPC and Do Not Track, and there’s an opt-out in the footer.
+- **Analytics without cookies.** Self-hosted Umami counts pageviews through two Vercel rewrites. The app filters campaign labels and referrers before sending. It respects GPC and Do Not Track, and there’s an opt-out in the footer.
 - **Local assets.** Fonts and artwork are bundled with the site.
 
 ## Run it locally
@@ -35,7 +35,7 @@ npm run dev
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Starts the dev server |
-| `npm test` | Builds the site, then tests the compiled app in jsdom and the analytics functions against a mocked upstream |
+| `npm test` | Builds the site, then tests the compiled app in jsdom and Umami pageviews with a mocked network |
 | `npm run preview` | Serves the last build |
 
 Local runs never send analytics. To also check the served files and redirects, keep `npm run preview -- --host 127.0.0.1` running and use this in a second terminal, changing the port if needed:
@@ -48,9 +48,7 @@ node tests/site.mjs http://127.0.0.1:4173/
 
 ```text
 src/      Pages, case studies, styles and artwork
-api/      Vercel function entry points for analytics
-lib/      Request filtering and forwarding behind them
-tests/    Site, app, analytics and proxy tests
+tests/    Site, app and analytics tests
 public/   Icons, social image and third-party notices
 docs/     Deployment runbook
 ```

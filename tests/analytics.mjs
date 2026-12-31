@@ -1,90 +1,92 @@
-// Optional argument: an inspected local copy of the public tracker.
-// The default double implements its queue and transform contract offline.
+// Optional argument: an inspected local copy of the public Umami tracker.
+// Neither mode loads external resources or sends real requests.
 import {html} from './build.mjs'
-import proxy from '../api/event.js'
 import routes from '../vercel.json' with {type:'json'}
 import {JSDOM, VirtualConsole} from 'jsdom'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
+
 const tracker = process.argv[2] ? readFileSync(process.argv[2], 'utf8') : `
 {
-  const {q = [], o} = window.plausible
-  if (!o.hashBasedRouting || o.autoCapturePageviews) throw Error('Unexpected pageview configuration')
-  window.plausible = (n, {url: u} = {}) => {
-    const data = o.transformRequest({n, u, v:37, d:location.hostname, h:1})
-    if (data) fetch(o.endpoint, {method:'POST', headers:{'Content-Type':'text/plain'}, body:JSON.stringify(data)})
+  const config = document.currentScript.dataset
+  async function send(type, payload) {
+    const view = await window[config.beforeSend](type, payload)
+    if (view) await fetch(config.hostUrl + '/api/send', {
+      method:'POST', credentials:config.fetchCredentials,
+      headers:{'Content-Type':'application/json'}, body:JSON.stringify({type, payload:view})
+    })
   }
-  window.plausible.v = 'mock'
-  for (const args of q) window.plausible(...args)
+  window.umami = {
+    track: arg => send('event', typeof arg === 'function' ? arg({}) : arg),
+    identify: data => send('identify', data)
+  }
 }
 `
 const home = 'https://kaikueppers.com/'
-const wait = (ms = 150) => new Promise(resolve => setTimeout(resolve, ms))
+const website = '2d930971-19ca-44b2-bdd8-3d3390b06679'
+const wait = (ms = 100) => new Promise(resolve => setTimeout(resolve, ms))
 const errors = []
-const upstream = []
-process.env.VERCEL_ENV = 'production'
-globalThis.fetch = async (target, options) => {
-  assert.equal(target, 'https://plausible.io/api/event')
-  upstream.push(JSON.parse(options.body))
-  return new Response(null, {status:202})
-}
 const consoleLog = new VirtualConsole().on('jsdomError', e => errors.push(e.message)).on('error', e => errors.push(String(e)))
 
 async function visit(url, setup = () => {}, referrer) {
   const views = []
-  const deliveries = []
   const dom = new JSDOM(html, {url, referrer, pretendToBeVisual:true, runScripts:'dangerously',
     virtualConsole:consoleLog, beforeParse(w) {
       w.scrollTo = w.HTMLElement.prototype.scrollIntoView = () => {}
       w.ResizeObserver = class { observe() {} disconnect() {} unobserve() {} }
-      w.Response = Response
       w.fetch = async (target, options) => {
-        assert.equal(target, home + 'visits/event')
-        assert.equal(options.method, 'POST')
-        assert.equal(options.credentials, 'omit')
-        assert.equal(options.referrerPolicy, 'origin')
-        const event = JSON.parse(options.body)
-        views.push(event)
-        const response = proxy.fetch(new Request(target, {
-          method: 'POST',
-          headers: {...options.headers, origin:w.location.origin,
-            'user-agent':'Mozilla/5.0', 'x-vercel-forwarded-for':'192.0.2.1'},
-          body:options.body
-        }))
-        deliveries.push(response)
-        return response
+        // Record assertion failures even if the tracker catches fetch errors.
+        try {
+          assert.equal(target, home + 'api/send')
+          assert.equal(options.method, 'POST')
+          assert.equal(options.credentials, 'omit')
+          assert.equal(options.headers['Content-Type'], 'application/json')
+          const event = JSON.parse(options.body)
+          const {url, referrer} = event.payload
+          assert.deepEqual(event, {type:'event', payload:{
+            website, hostname:'kaikueppers.com', url, ...(referrer ? {referrer} : {})
+          }})
+          views.push(event.payload)
+        } catch (error) { errors.push(error) }
+        return Response.json({cache:'mock'})
       }
       setup(w)
     }})
   const w = dom.window
   for (let i=0; i<40 && !w.document.querySelector('main'); i++) await wait(50)
   await wait()
-  function load() {
+  async function load() {
     const scripts = w.document.head.querySelectorAll('script[src]')
     assert.equal(scripts.length, 1)
-    assert.equal(scripts[0].src, home + 'visits/script.js')
-    assert.equal(scripts[0].referrerPolicy, 'no-referrer')
-    assert.equal(scripts[0].crossOrigin, 'anonymous')
+    const script = scripts[0]
+    assert.equal(script.src, home + 'u.js')
+    assert.equal(script.referrerPolicy, 'no-referrer')
+    assert.equal(script.crossOrigin, 'anonymous')
+    assert.deepEqual({...script.dataset}, {
+      websiteId:website, domains:'kaikueppers.com', hostUrl:'https://kaikueppers.com',
+      doNotTrack:'true', autoTrack:'false', fetchCredentials:'omit', beforeSend:'portfolioBeforeSend'
+    })
+    Object.defineProperty(w.document, 'currentScript', {value:script, configurable:true})
     w.eval(tracker)
+    delete w.document.currentScript
+    script.dispatchEvent(new w.Event('load'))
+    await wait()
   }
   async function go(hash) { w.location.hash = hash; await wait() }
-  async function checkDelivery() {
-    for (const response of await Promise.all(deliveries)) assert.equal(response.status,202)
-    assert.deepEqual(upstream.splice(0), views)
-  }
-  return {w, views, load, go, checkDelivery}
+  function toggle() { w.document.querySelector('.analytics-notice button').click() }
+  return {w, views, load, go, toggle}
 }
 
 {
   const tags = '?utm_source=linkedin&utm_medium=profile&utm_campaign=portfolio&utm_content=featured'
-  const {w, views, load, go, checkDelivery} = await visit(home + tags + '&email=private&gclid=123&utm_term=name#lectern',
+  const {w, views, load, go, toggle} = await visit(home + tags + '&email=private&gclid=123&utm_term=name#lectern',
     undefined, 'https://www.linkedin.com/in/private?secret=hidden')
   await go('tradity')
   await go('lectern')
-  load()
+  await load()
   assert.equal(views.length, 3)
-  assert.equal(views[0].r, 'https://www.linkedin.com/')
-  assert.equal(views[0].u, home + tags + '#lectern')
+  assert.equal(views[0].referrer, 'https://www.linkedin.com/')
+  assert.equal(views[0].url, home + tags + '#lectern')
   w.history.back()
   await wait()
   assert.equal(w.location.hash, '#tradity')
@@ -95,67 +97,82 @@ async function visit(url, setup = () => {}, referrer) {
   await go('cgi-door-james')
   await go('working-with-ai-agents')
   w.dispatchEvent(new w.Event('blur'))
-  w.plausible('Outbound Link: Click')
-  assert.deepEqual(views.slice(1).map(e => e.u), ['#tradity','#lectern','#tradity','','#qualitas-pro','#cgi-door-james','#working-with-ai-agents'].map(route => home + tags + route))
-  assert.ok(views.slice(1).every(e => e.r === null))
-  for (const e of views) {
-    assert.deepEqual(Object.keys(e).sort(), ['d','h','n','r','u','v'])
-    assert.equal(e.d, 'kaikueppers.com')
-    assert.equal(e.h, 1)
-    assert.equal(e.n, 'pageview')
-  }
-  console.log('PASS  Plausible',w.plausible.v, 'direct entry, delayed load, project navigation, back, anchors, referrer and tags')
-  w.document.querySelector('.analytics-notice button').click()
+  await w.umami.track('click')
+  await w.umami.track({website, url:home+'?secret=hidden'})
+  await w.umami.identify({id:'invalid'})
+  assert.deepEqual(views.slice(1).map(e => e.url), ['#tradity','#lectern','#tradity','','#qualitas-pro','#cgi-door-james','#working-with-ai-agents'].map(route => home + tags + route))
+  assert.ok(views.slice(1).every(e => !e.referrer))
+  assert.match(w.document.querySelector('.analytics-notice').textContent, /self-hosted Umami/)
+  toggle()
   await go('lectern')
+  await w.umami.track()
   assert.equal(w.localStorage.plausible_ignore, 'true')
   assert.equal(views.length, 8)
-  await checkDelivery()
+  toggle()
+  await go('tradity')
+  assert.equal(views.length, 9)
+  assert.equal(views.at(-1).url, home + tags + '#tradity')
+  assert.equal(w.localStorage.plausible_ignore, undefined)
   w.close()
+  console.log('PASS  Umami direct entry, delayed load, navigation, back, anchors, filtering and immediate opt-out')
 }
-{
-  const {w, views, load, go, checkDelivery} = await visit(home+'?utm_source=cv&utm_campaign=portfolio&utm_content=someone%40example.com&utm_medium=98765')
-  load()
+
+for (const referrer of [undefined, home+'private', 'http://127.0.0.1/token', 'https://user:pass@example.com/']) {
+  const {w, views, load, go} = await visit(home+'?utm_source=cv&utm_campaign=portfolio-2026&utm_content=someone%40example.com&utm_medium=98765#secret', undefined, referrer)
+  await load()
   await go('projects')
   assert.equal(views.length, 1)
-  assert.equal(views[0].r, null)
-  assert.equal(views[0].u, home+'?utm_source=cv&utm_campaign=portfolio')
-  w.document.querySelector('.cover.lectern').click()
-  await wait()
-  assert.equal(views.length, 2)
-  assert.equal(views[1].u, home+'?utm_source=cv&utm_campaign=portfolio#lectern')
-  await checkDelivery()
+  assert.equal(views[0].referrer, undefined)
+  assert.equal(views[0].url, home+'?utm_source=cv&utm_campaign=portfolio-2026')
   w.close()
 }
+
 for (const [url, setup] of [
-  ['https://portfolio-preview.vercel.app/'], ['http://localhost/'],
+  ['https://portfolio-preview.vercel.app/'], ['http://localhost/'], ['https://www.kaikueppers.com/'],
   [home, w => { w.localStorage.plausible_ignore = 'true' }],
+  [home, w => { w.localStorage['umami.disabled'] = '1' }],
   [home, w => { w.navigator.doNotTrack = '1' }],
+  [home, w => { w.doNotTrack = 'yes' }],
   [home, w => { w.navigator.globalPrivacyControl = true }],
   [home, w => Object.defineProperty(w.navigator,'webdriver',{value:true})],
   [home, w => Object.defineProperty(w.navigator,'userAgent',{value:'Headless browser'})],
   [home, w => Object.defineProperty(w, 'localStorage', {get(){throw Error('disabled')}})]
 ]) {
-  const {w, views, checkDelivery} = await visit(url, setup)
+  const {w, views} = await visit(url, setup)
   assert.equal(w.document.querySelectorAll('script[src]').length, 0)
   assert.equal(views.length, 0)
   assert.ok(w.document.querySelector('.cover.lectern'))
-  await checkDelivery()
   w.close()
 }
+
+for (const disable of [
+  ({toggle}) => toggle(),
+  ({w,toggle}) => { w.Storage.prototype.setItem = () => { throw Error('blocked') }; toggle() },
+  ({w}) => { w.navigator.globalPrivacyControl = true },
+  ({w}) => { w.localStorage.plausible_ignore = 'true'; w.dispatchEvent(new w.Event('storage')) }
+]) {
+  const visitData = await visit(home)
+  const {w, views, load, go} = visitData
+  disable(visitData)
+  await load()
+  await go('lectern')
+  assert.deepEqual(views, [])
+  w.close()
+}
+console.log('PASS  Pending opt-outs, GPC, DNT, automation, blocked storage, preview isolation and unsafe URL filtering')
+
 for (const {destination} of routes.redirects) {
   const entry = new URL(destination, home).href
-  const {w, views, load, checkDelivery} = await visit(entry)
-  load()
+  const {w, views, load} = await visit(entry)
+  await load()
   for (const selector of ['.cover.qualitas-pro', '.next-project', '.next-project', '.next-project', '.all-work', '.essay-link']) {
     w.document.querySelector(selector).click()
     await wait()
   }
-  assert.deepEqual(views.map(view => view.u), [
+  assert.deepEqual(views.map(view => view.url), [
     '', '#qualitas-pro', '#lectern', '#tradity', '#cgi-door-james', '', '#working-with-ai-agents'
   ].map(hash => entry + hash))
-  await checkDelivery()
   w.close()
 }
-console.log('PASS  Both LinkedIn links through the built app and event function to a mock upstream')
 assert.deepEqual(errors, [])
-console.log('PASS  Click navigation, campaign filtering, opt-out, GPC, DNT, automation, blocked storage and previews')
+console.log('PASS  Both LinkedIn links through the built app to mocked /api/send')

@@ -6,7 +6,7 @@ Runbook for hosting [kaikueppers.com](https://kaikueppers.com/) on Vercel. For l
 
 1. Import `RasberryKai/Portfolio-Homepage` from GitHub. Use `master`, repository root `./`, Vite, Node.js 24.x, `npm ci`, `npm run build` and output `dist`. Keep Vercel system environment variables enabled. No custom secrets or environment variables are required.
 2. Check the generated Vercel URL before changing DNS. Open all four cards, follow the Next project loop, return with Escape and check the essay, mobile layouts, replay controls, icons and social image. The temporary domain must produce no analytics requests.
-3. Check both redirects in the table. Follow a card and confirm the query stays before the hash. Run the offline proxy tests before cutover.
+3. Check both redirects in the table. Follow a card and confirm the query stays before the hash. Run the offline analytics tests before cutover.
 4. Save the existing DNS values for rollback. When ready, add `kaikueppers.com` to the production project and apply only the records Vercel shows for that domain. Keep unrelated records, including email, intact. Use direct DNS to Vercel so an extra proxy cannot replace the visitor address. Verify HTTPS, redirects and the production check below before retiring the previous host.
 
 | Entry link | Temporary redirect |
@@ -16,9 +16,19 @@ Runbook for hosting [kaikueppers.com](https://kaikueppers.com/) on Vercel. For l
 
 ## Analytics and verification
 
-The [Plausible Vercel guide](https://plausible.io/docs/proxy/guides/vercel) uses first-party script and event paths. Here `vercel.json` rewrites `/visits/script.js` and `/visits/event` to two [Node functions](https://vercel.com/docs/functions/runtimes/node-js). They use fixed Plausible destinations and filter requests and responses. The event function forwards the browser user agent and [Vercel's client address](https://vercel.com/docs/headers/request-headers#x-vercel-forwarded-for) as `X-Forwarded-For`. It never passes through cookies, authorization or debug headers.
+The portfolio uses [Umami’s proxy setup](https://docs.umami.is/docs/bypass-ad-blockers) with two fixed [external rewrites on Vercel](https://vercel.com/docs/routing/rewrites).
 
-Only the canonical production site participates. The client counts one pageview per route change and retains approved campaign labels. It respects GPC, DNT and the footer opt-out. Previews, embedded pages, known automation and unavailable storage disable tracking.
+| Portfolio path | Self-hosted destination |
+| --- | --- |
+| `/u.js` | `https://umami.kueppers-brosch.de/script.js` |
+| `/api/send` | `https://umami.kueppers-brosch.de/api/send` |
 
-- **After cutover** use Plausible’s [installation check](https://plausible.io/docs/troubleshoot-integration). During a genuine eligible visit, inspect the first-party requests. A script response should be JavaScript. An event response of 202 alone does not confirm recording. The header `x-plausible-dropped: 1` means Plausible dropped it. Check the dashboard for real traffic, landing campaigns and hash paths. Leave privacy preferences intact.
-- **Non-recording IP check** if needed, follow the [Events API debugging guide](https://plausible.io/docs/events-api#debugging) in a private, access-controlled Vercel test using the same server-side forwarding path. For a separate operator-only test, set `X-Debug-Request: true` on the outgoing request to Plausible. Expect HTTP 200. Compare the returned address to the edge address in memory and report only a match or mismatch. Never log or return the addresses or expose a public debug route. Do not replay visitor data or send a normal test pageview.
+The rewrites match the production host only and skip requests with GPC or DNT enabled, cross-site or sibling-site fetches, cookies and authorization headers. Filtering of pageview bodies happens in the app. A direct rewrite does not inspect arbitrary request bodies. The site uses `strict-origin` to keep query strings out of the HTTP referrer.
+
+The [tracker configuration](https://docs.umami.is/docs/tracker-configuration) was checked against Umami 3.0.3. Automatic tracking is off. The router sends one [manual pageview](https://docs.umami.is/docs/tracker-functions) for home, each case study and the essay on entry or navigation. Anchors on the same page do not count again. The only payload fields are the portfolio website ID, hostname, sanitized URL and, on entry, an optional referring origin. The URL keeps approved labels for `utm_source`, `utm_medium`, `utm_campaign` and `utm_content`.
+
+Previews, embedded pages, known automation, blocked storage, GPC, DNT and Umami’s own disabled setting suppress analytics. The footer reuses the previous opt-out key to preserve existing choices. The before-send hook accepts only the router’s own pageviews and rechecks preferences.
+
+1. Run `npm test`. For an upgrade, also inspect a local copy of the public script and run `node tests/analytics.mjs /path/to/script.js` after building. Both tests mock network requests.
+2. After deployment, compare the response from `https://kaikueppers.com/u.js` with the upstream script. Verify both LinkedIn redirects and the HTTPS landing page without sending a test event.
+3. Confirm pageviews, hash paths and campaign attribution in the portfolio dashboard after a genuine eligible visit. An HTTP response alone cannot confirm recording.

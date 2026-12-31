@@ -1,7 +1,8 @@
 // Only the public custom domain participates. Local builds and previews
 // have no analytics requests or local storage access.
 const origin = 'https://kaikueppers.com'
-const endpoint = origin + '/visits/event'
+const website = '2d930971-19ca-44b2-bdd8-3d3390b06679'
+// Reuse the existing footer key so prior opt-outs stay in force.
 const preference = 'plausible_ignore'
 export const production = location.origin === origin && window.top === window.self
 
@@ -15,6 +16,8 @@ function excluded() {
 export function privacyState() {
   if (!production || excluded()) return 'disabled'
   try {
+    if (localStorage.getItem('umami.disabled')) return 'disabled'
+    if (paused) return 'session'
     return localStorage.getItem(preference) === 'true' ? 'off' : 'on'
   } catch {
     return 'disabled'
@@ -23,10 +26,7 @@ export function privacyState() {
 
 let paused = false
 export function setPaused(value) {
-  if (value) {
-    pending.length = 0
-    if (window.plausible?.q) window.plausible.q.length = 0
-  }
+  if (value) pending.length = 0
   try {
     if (value) localStorage.setItem(preference, 'true')
     else localStorage.removeItem(preference)
@@ -41,9 +41,11 @@ export function setPaused(value) {
 function referral() {
   try {
     const url = new URL(document.referrer)
-    if (url.origin !== origin && /^https?:$/.test(url.protocol)) return url.protocol + '//' + url.hostname + '/'
+    if (/^https?:$/.test(url.protocol) && url.hostname !== location.hostname &&
+        !url.username && !url.password && url.hostname.length <= 253 &&
+        /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(url.hostname)) return url.protocol + '//' + url.hostname + '/'
   } catch { /* No usable referral */ }
-  return null
+  return undefined
 }
 
 // The router passes a known project/essay key or the empty home key.
@@ -61,55 +63,54 @@ function pageURL(route) {
   return url.href
 }
 
-function allowed() {
-  return !paused && privacyState() === 'on'
+const pending = []
+const approved = new WeakSet()
+let previous
+let ready = false
+
+function flush() {
+  if (!ready) return
+  for (const view of pending.splice(0)) {
+    if (privacyState() !== 'on') return
+    // Supply only the sanitized pageview, never Umami's default URL or metadata.
+    approved.add(view)
+    window.umami.track(() => view)
+  }
 }
 
 function install() {
-  // Plausible v37 sends engagement outside transformRequest. Restrict its
-  // endpoint to pageviews even on blur or after a mid-session opt-out.
-  const send = window.fetch.bind(window)
-  window.fetch = function (resource, options) {
-    if (resource !== endpoint) return send(resource, options)
-    let payload
-    try { payload = JSON.parse(options?.body) } catch { return Promise.resolve(Response.error()) }
-    if (!allowed() || payload?.n !== 'pageview') return Promise.resolve(Response.error())
-    // Keep only the public origin
-    // in Referer and never send the query string or site cookies.
-    return send(endpoint, {...options, credentials: 'omit', referrerPolicy: 'origin', redirect: 'error'})
-  }
-
-  // Privacy-friendly analytics by Plausible
-  window.plausible = window.plausible || function () {
-    (window.plausible.q = window.plausible.q || []).push(arguments)
-  }
-  window.plausible.init = window.plausible.init || function (options) { window.plausible.o = options }
-  window.plausible.init({
-    endpoint, hashBasedRouting: true, autoCapturePageviews: false,
-    outboundLinks: false, fileDownloads: false, formSubmissions: false,
-    transformRequest({n, v, d, h, u}) {
-      if (n !== 'pageview' || pending[0]?.url !== u) return null
-      const {r} = pending.shift()
-      if (!allowed()) return null
-      return {n, v, d, h, u, r}
-    }
+  // Permit only objects passed by this router, once. Reject automatic events,
+  // identification and any calls made after preferences change.
+  window.portfolioBeforeSend = (type, payload) =>
+    type === 'event' && approved.delete(payload) && privacyState() === 'on' ? payload : null
+  window.addEventListener('storage', () => {
+    if (privacyState() !== 'on') pending.length = 0
   })
+
   const script = document.createElement('script')
-  script.async = true
+  script.src = '/u.js'
+  script.defer = true
   script.referrerPolicy = 'no-referrer'
   script.crossOrigin = 'anonymous'
-  script.src = '/visits/script.js'
+  Object.assign(script.dataset, {
+    websiteId: website, domains: location.hostname, hostUrl: origin,
+    autoTrack: 'false', doNotTrack: 'true', fetchCredentials: 'omit',
+    beforeSend: 'portfolioBeforeSend'
+  })
+  script.onload = () => {
+    ready = typeof window.umami?.track === 'function'
+    flush()
+  }
+  script.onerror = () => { pending.length = 0 }
   document.head.appendChild(script)
 }
 
-const pending = []
-let previous
 export function pageview(route) {
-  if (!allowed() || !window.fetch || !window.ResizeObserver || previous === route || pending.length >= 50) return
+  if (privacyState() !== 'on' || !window.fetch || !window.ResizeObserver ||
+      previous === route || pending.length >= 50) return
   const landing = previous === undefined
-  if (landing) install()
   previous = route
-  const url = pageURL(route)
-  pending.push({url, r: landing ? referral() : null})
-  window.plausible('pageview', {url})
+  pending.push({website, hostname: location.hostname, url: pageURL(route), referrer: landing ? referral() : undefined})
+  if (landing) install()
+  flush()
 }
