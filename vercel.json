@@ -14,8 +14,6 @@
       "destination": "https://umami.kueppers-brosch.de/script.js",
       "has": [{ "type": "host", "value": "kaikueppers[.]com" }],
       "missing": [
-        { "type": "header", "key": "sec-gpc", "value": "1" },
-        { "type": "header", "key": "dnt", "value": "1|[Yy][Ee][Ss]" },
         { "type": "header", "key": "sec-fetch-site", "value": "cross-site|same-site" },
         { "type": "header", "key": "authorization" },
         { "type": "header", "key": "cookie" }
@@ -26,8 +24,6 @@
       "destination": "https://umami.kueppers-brosch.de/api/send",
       "has": [{ "type": "host", "value": "kaikueppers[.]com" }],
       "missing": [
-        { "type": "header", "key": "sec-gpc", "value": "1" },
-        { "type": "header", "key": "dnt", "value": "1|[Yy][Ee][Ss]" },
         { "type": "header", "key": "sec-fetch-site", "value": "cross-site|same-site" },
         { "type": "header", "key": "authorization" },
         { "type": "header", "key": "cookie" }

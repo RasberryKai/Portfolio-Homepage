@@ -1,42 +1,12 @@
 // Only the public custom domain participates. Local builds and previews
-// have no analytics requests or local storage access.
+// have no analytics requests.
 const origin = 'https://kaikueppers.com'
 const website = '2d930971-19ca-44b2-bdd8-3d3390b06679'
-// Reuse the existing footer key so prior opt-outs stay in force.
-const preference = 'plausible_ignore'
-export const production = location.origin === origin && window.top === window.self
+const production = location.origin === origin && window.top === window.self
 
-function excluded() {
-  return navigator.globalPrivacyControl === true ||
-    [navigator.doNotTrack, window.doNotTrack, navigator.msDoNotTrack].some(v => /^(1|yes)$/i.test(v)) ||
-    /bot|crawler|spider|headless|playwright|puppeteer|webdriver|lighthouse|synthetic|vercel-screenshot/i.test(navigator.userAgent) ||
-    navigator.webdriver || window.Cypress || window._phantom || window.__nightmare
-}
-
-export function privacyState() {
-  if (!production || excluded()) return 'disabled'
-  try {
-    if (localStorage.getItem('umami.disabled')) return 'disabled'
-    if (paused) return 'session'
-    return localStorage.getItem(preference) === 'true' ? 'off' : 'on'
-  } catch {
-    return 'disabled'
-  }
-}
-
-let paused = false
-export function setPaused(value) {
-  if (value) pending.length = 0
-  try {
-    if (value) localStorage.setItem(preference, 'true')
-    else localStorage.removeItem(preference)
-    paused = false
-    return privacyState()
-  } catch {
-    paused = true
-    return 'session'
-  }
-}
+// Keep known bots and automation out of the numbers.
+const automated = /bot|crawler|spider|headless|playwright|puppeteer|webdriver|lighthouse|synthetic|vercel-screenshot/i.test(navigator.userAgent) ||
+  navigator.webdriver || window.Cypress || window._phantom || window.__nightmare
 
 function referral() {
   try {
@@ -71,7 +41,6 @@ let ready = false
 function flush() {
   if (!ready) return
   for (const view of pending.splice(0)) {
-    if (privacyState() !== 'on') return
     // Supply only the sanitized pageview, never Umami's default URL or metadata.
     approved.add(view)
     window.umami.track(() => view)
@@ -79,13 +48,10 @@ function flush() {
 }
 
 function install() {
-  // Permit only objects passed by this router, once. Reject automatic events,
-  // identification and any calls made after preferences change.
+  // Permit only objects passed by this router, once. Reject automatic events
+  // and identification.
   window.portfolioBeforeSend = (type, payload) =>
-    type === 'event' && approved.delete(payload) && privacyState() === 'on' ? payload : null
-  window.addEventListener('storage', () => {
-    if (privacyState() !== 'on') pending.length = 0
-  })
+    type === 'event' && approved.delete(payload) ? payload : null
 
   const script = document.createElement('script')
   script.src = '/u.js'
@@ -94,7 +60,7 @@ function install() {
   script.crossOrigin = 'anonymous'
   Object.assign(script.dataset, {
     websiteId: website, domains: location.hostname, hostUrl: origin,
-    autoTrack: 'false', doNotTrack: 'true', fetchCredentials: 'omit',
+    autoTrack: 'false', fetchCredentials: 'omit',
     beforeSend: 'portfolioBeforeSend'
   })
   script.onload = () => {
@@ -106,7 +72,7 @@ function install() {
 }
 
 export function pageview(route) {
-  if (privacyState() !== 'on' || !window.fetch || !window.ResizeObserver ||
+  if (!production || automated || !window.fetch || !window.ResizeObserver ||
       previous === route || pending.length >= 50) return
   const landing = previous === undefined
   previous = route

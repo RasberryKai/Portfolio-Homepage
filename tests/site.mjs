@@ -17,9 +17,7 @@ assert.deepEqual(config.rewrites.map(({source,destination}) => [source, destinat
 ])
 for (const {has, missing} of config.rewrites) {
   assert.deepEqual(has, [{type:'host', value:'kaikueppers[.]com'}])
-  for (const key of ['sec-gpc','dnt']) {
-    assert.ok(missing.some(rule => rule.key === key && new RegExp(rule.value).test('1')))
-  }
+  assert.deepEqual(missing.map(rule => rule.key), ['sec-fetch-site','authorization','cookie'])
 }
 assert.ok(config.headers[0].headers.some(h => h.key === 'Referrer-Policy' && h.value === 'strict-origin'))
 const files = readdirSync('dist', {recursive:true,withFileTypes:true})

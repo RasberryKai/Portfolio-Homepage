@@ -64,7 +64,7 @@ async function visit(url, setup = () => {}, referrer) {
     assert.equal(script.crossOrigin, 'anonymous')
     assert.deepEqual({...script.dataset}, {
       websiteId:website, domains:'kaikueppers.com', hostUrl:'https://kaikueppers.com',
-      doNotTrack:'true', autoTrack:'false', fetchCredentials:'omit', beforeSend:'portfolioBeforeSend'
+      autoTrack:'false', fetchCredentials:'omit', beforeSend:'portfolioBeforeSend'
     })
     Object.defineProperty(w.document, 'currentScript', {value:script, configurable:true})
     w.eval(tracker)
@@ -73,13 +73,12 @@ async function visit(url, setup = () => {}, referrer) {
     await wait()
   }
   async function go(hash) { w.location.hash = hash; await wait() }
-  function toggle() { w.document.querySelector('.analytics-notice button').click() }
-  return {w, views, load, go, toggle}
+  return {w, views, load, go}
 }
 
 {
   const tags = '?utm_source=linkedin&utm_medium=profile&utm_campaign=portfolio&utm_content=featured'
-  const {w, views, load, go, toggle} = await visit(home + tags + '&email=private&gclid=123&utm_term=name#lectern',
+  const {w, views, load, go} = await visit(home + tags + '&email=private&gclid=123&utm_term=name#lectern',
     undefined, 'https://www.linkedin.com/in/private?secret=hidden')
   await go('tradity')
   await go('lectern')
@@ -102,19 +101,9 @@ async function visit(url, setup = () => {}, referrer) {
   await w.umami.identify({id:'invalid'})
   assert.deepEqual(views.slice(1).map(e => e.url), ['#tradity','#lectern','#tradity','','#qualitas-pro','#cgi-door-james','#working-with-ai-agents'].map(route => home + tags + route))
   assert.ok(views.slice(1).every(e => !e.referrer))
-  assert.match(w.document.querySelector('.analytics-notice').textContent, /self-hosted Umami/)
-  toggle()
-  await go('lectern')
-  await w.umami.track()
-  assert.equal(w.localStorage.plausible_ignore, 'true')
   assert.equal(views.length, 8)
-  toggle()
-  await go('tradity')
-  assert.equal(views.length, 9)
-  assert.equal(views.at(-1).url, home + tags + '#tradity')
-  assert.equal(w.localStorage.plausible_ignore, undefined)
   w.close()
-  console.log('PASS  Umami direct entry, delayed load, navigation, back, anchors, filtering and immediate opt-out')
+  console.log('PASS  Umami direct entry, delayed load, navigation, back, anchors and filtering')
 }
 
 for (const referrer of [undefined, home+'private', 'http://127.0.0.1/token', 'https://user:pass@example.com/']) {
@@ -129,14 +118,8 @@ for (const referrer of [undefined, home+'private', 'http://127.0.0.1/token', 'ht
 
 for (const [url, setup] of [
   ['https://portfolio-preview.vercel.app/'], ['http://localhost/'], ['https://www.kaikueppers.com/'],
-  [home, w => { w.localStorage.plausible_ignore = 'true' }],
-  [home, w => { w.localStorage['umami.disabled'] = '1' }],
-  [home, w => { w.navigator.doNotTrack = '1' }],
-  [home, w => { w.doNotTrack = 'yes' }],
-  [home, w => { w.navigator.globalPrivacyControl = true }],
   [home, w => Object.defineProperty(w.navigator,'webdriver',{value:true})],
-  [home, w => Object.defineProperty(w.navigator,'userAgent',{value:'Headless browser'})],
-  [home, w => Object.defineProperty(w, 'localStorage', {get(){throw Error('disabled')}})]
+  [home, w => Object.defineProperty(w.navigator,'userAgent',{value:'Headless browser'})]
 ]) {
   const {w, views} = await visit(url, setup)
   assert.equal(w.document.querySelectorAll('script[src]').length, 0)
@@ -145,21 +128,18 @@ for (const [url, setup] of [
   w.close()
 }
 
-for (const disable of [
-  ({toggle}) => toggle(),
-  ({w,toggle}) => { w.Storage.prototype.setItem = () => { throw Error('blocked') }; toggle() },
-  ({w}) => { w.navigator.globalPrivacyControl = true },
-  ({w}) => { w.localStorage.plausible_ignore = 'true'; w.dispatchEvent(new w.Event('storage')) }
-]) {
-  const visitData = await visit(home)
-  const {w, views, load, go} = visitData
-  disable(visitData)
+// Browser privacy signals and the retired opt-out key do not affect pageviews.
+{
+  const {w, views, load} = await visit(home, w => {
+    w.navigator.doNotTrack = '1'
+    w.navigator.globalPrivacyControl = true
+    w.localStorage.plausible_ignore = 'true'
+  })
   await load()
-  await go('lectern')
-  assert.deepEqual(views, [])
+  assert.equal(views.length, 1)
   w.close()
 }
-console.log('PASS  Pending opt-outs, GPC, DNT, automation, blocked storage, preview isolation and unsafe URL filtering')
+console.log('PASS  Automation, preview isolation, unsafe URL filtering and ignored privacy signals')
 
 for (const {destination} of routes.redirects) {
   const entry = new URL(destination, home).href

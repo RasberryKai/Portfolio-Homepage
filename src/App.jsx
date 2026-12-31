@@ -13,7 +13,7 @@ import { ArrowUpRight } from "@phosphor-icons/react/dist/csr/ArrowUpRight";
 import { ArrowLeft } from "@phosphor-icons/react/dist/csr/ArrowLeft";
 import lectern from "./art/prints-v24/print-lectern.jpg";
 import tradity from "./art/prints-v24/print-tradity.jpg";
-import { pageview, privacyState, production, setPaused } from './analytics.js'
+import { pageview } from './analytics.js'
 
 const work = {
   'qualitas-pro': {
@@ -197,25 +197,6 @@ function CaseStudy({project:p}){
   return <TradityStudy next={work[p.next]}/>
 }
 
-function AnalyticsNotice() {
-  const [state, setState] = useState(privacyState)
-  useEffect(() => {
-    function sync() { setState(privacyState()) }
-    window.addEventListener('storage', sync)
-    return () => window.removeEventListener('storage', sync)
-  }, [])
-  return <footer className="analytics-notice">
-    <span>I use self-hosted Umami to count page views, referring sites and campaign links without cookies.</span>
-    <span aria-live="polite">
-      {state === 'disabled' ? 'Analytics is off in this browser.' :
-        state === 'session' ? 'Analytics is off for this visit.' :
-        <button type="button" onClick={() => setState(setPaused(state === 'on'))}>
-          {state === 'on' ? 'Opt out of analytics' : 'Opt back in to analytics'}
-        </button>}
-    </span>
-  </footer>
-}
-
 function routeFromHash(){
   const key=window.location.hash.slice(1)
   return key === essay.id || Object.hasOwn(work,key) ? key : ''
@@ -251,6 +232,5 @@ export function App(){
   return <div ref={shell} className="sheet" tabIndex={-1}>
     <Header route={route}/>
     {route === essay.id ? <Essay/> : route?<CaseStudy key={route} project={work[route]}/>:<Home/>}
-    {production && <AnalyticsNotice/>}
   </div>
 }

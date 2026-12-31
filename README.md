@@ -20,7 +20,7 @@ Four product case studies and a short essay, at **[kaikueppers.com](https://kaik
 
 - **React 19 and Vite, with plain CSS.** No router or UI framework. Pages use hash links, so `/#lectern` opens that case study directly.
 - **Interactive examples.** The case studies include small demos, such as a flashcard review and a simulated trade. They use sample data and respect reduced-motion settings.
-- **Analytics without cookies.** Self-hosted Umami counts pageviews through two Vercel rewrites. The app filters campaign labels and referrers before sending. It respects GPC and Do Not Track, and there’s an opt-out in the footer.
+- **Analytics without cookies.** Self-hosted Umami counts pageviews through two Vercel rewrites. The app filters campaign labels and referrers before sending.
 - **Local assets.** Fonts and artwork are bundled with the site.
 
 ## Run it locally
