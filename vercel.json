@@ -4,11 +4,9 @@
   "installCommand": "npm ci",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
-  "redirects": [
-    { "source": "/from/linkedin", "destination": "/?utm_source=linkedin&utm_medium=profile&utm_content=featured", "permanent": false },
-    { "source": "/from/linkedin-about", "destination": "/?utm_source=linkedin&utm_medium=profile&utm_content=about", "permanent": false }
-  ],
   "rewrites": [
+    { "source": "/from/linkedin", "destination": "/from/linkedin.html" },
+    { "source": "/from/linkedin-about", "destination": "/from/linkedin-about.html" },
     {
       "source": "/u.js",
       "destination": "https://umami.kueppers-brosch.de/script.js",

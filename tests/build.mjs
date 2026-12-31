@@ -8,5 +8,8 @@ const moduleTag = index.match(/<script type="module"[^>]*src="(\/assets\/[^"]+.j
 const js = readFileSync('dist' + moduleTag[1], 'utf8')
 assert.doesNotMatch(js, /<\/script>|import\.meta/)
 export const css = readFileSync('dist' + index.match(/href="(\/assets\/[^"]+.css)"/)[1], 'utf8')
-export const html = index.replace(moduleTag[0], '')
-  .replace('</body>', () => '<script>' + js + '</script></body>')
+export function builtPage(path) {
+  return readFileSync('dist'+path, 'utf8').replace(moduleTag[0], '')
+    .replace('</body>', () => '<script>' + js + '</script></body>')
+}
+export const html = builtPage('/index.html')

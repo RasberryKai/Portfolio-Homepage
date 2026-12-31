@@ -8,6 +8,21 @@ const production = location.origin === origin && window.top === window.self
 const automated = /bot|crawler|spider|headless|playwright|puppeteer|webdriver|lighthouse|synthetic|vercel-screenshot/i.test(navigator.userAgent) ||
   navigator.webdriver || window.Cypress || window._phantom || window.__nightmare
 
+// Only the two public campaign paths may appear in a pageview.
+const entryPath = ['/from/linkedin', '/from/linkedin-about'].includes(location.pathname)
+  ? location.pathname : '/'
+
+function landingOptOut() {
+  if (entryPath === '/') return false
+  if (navigator.globalPrivacyControl ||
+      [navigator.doNotTrack, window.doNotTrack, navigator.msDoNotTrack].some(v => /^(1|yes)$/i.test(v))) return true
+  try {
+    return localStorage.getItem('plausible_ignore') === 'true' || !!localStorage.getItem('umami.disabled')
+  } catch {
+    return true
+  }
+}
+
 function referral() {
   try {
     const url = new URL(document.referrer)
@@ -21,7 +36,7 @@ function referral() {
 // The router passes a known project/essay key or the empty home key.
 // Keep the same safe campaign labels across hash changes. Never forward the raw URL.
 function pageURL(route) {
-  const url = new URL(origin)
+  const url = new URL(entryPath, origin)
   url.hash = route
   const query = new URLSearchParams(location.search)
   for (const key of ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content']) {
@@ -51,7 +66,7 @@ function install() {
   // Permit only objects passed by this router, once. Reject automatic events
   // and identification.
   window.portfolioBeforeSend = (type, payload) =>
-    type === 'event' && approved.delete(payload) ? payload : null
+    type === 'event' && approved.delete(payload) && !landingOptOut() ? payload : null
 
   const script = document.createElement('script')
   script.src = '/u.js'
@@ -72,7 +87,7 @@ function install() {
 }
 
 export function pageview(route) {
-  if (!production || automated || !window.fetch || !window.ResizeObserver ||
+  if (!production || automated || landingOptOut() || !window.fetch || !window.ResizeObserver ||
       previous === route || pending.length >= 50) return
   const landing = previous === undefined
   previous = route

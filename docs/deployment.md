@@ -6,13 +6,17 @@ Runbook for hosting [kaikueppers.com](https://kaikueppers.com/) on Vercel. For l
 
 1. Import `RasberryKai/Portfolio-Homepage` from GitHub. Use `master`, repository root `./`, Vite, Node.js 24.x, `npm ci`, `npm run build` and output `dist`. Keep Vercel system environment variables enabled. No custom secrets or environment variables are required.
 2. Check the generated Vercel URL before changing DNS. Open all four cards, follow the Next project loop, return with Escape and check the essay, mobile layouts, replay controls, icons and social image. The temporary domain must produce no analytics requests.
-3. Check both redirects in the table. Follow a card and confirm the query stays before the hash. Run the offline analytics tests before cutover.
-4. Save the existing DNS values for rollback. When ready, add `kaikueppers.com` to the production project and apply only the records Vercel shows for that domain. Keep unrelated records, including email, intact. Use direct DNS to Vercel so an extra proxy cannot replace the visitor address. Verify HTTPS, redirects and the production check below before retiring the previous host.
+3. Check both landing pages in the table. Open a case study and confirm the path stays before the hash. Run the offline analytics tests before cutover.
+4. Save the existing DNS values for rollback. When ready, add `kaikueppers.com` to the production project and apply only the records Vercel shows for that domain. Keep unrelated records, including email, intact. Use direct DNS to Vercel so an extra proxy cannot replace the visitor address. Verify HTTPS, landing pages and the production check below before retiring the previous host.
 
-| Entry link | Temporary redirect |
+| LinkedIn placement | Landing page |
 | --- | --- |
-| `/from/linkedin` | `/?utm_source=linkedin&utm_medium=profile&utm_content=featured` |
-| `/from/linkedin-about` | `/?utm_source=linkedin&utm_medium=profile&utm_content=about` |
+| Featured | [kaikueppers.com/from/linkedin](https://kaikueppers.com/from/linkedin) |
+| About | [kaikueppers.com/from/linkedin-about](https://kaikueppers.com/from/linkedin-about) |
+
+Vite generates both pages from the built homepage. Vercel serves them through internal rewrites with HTTP 200 and no redirect. Each page declares its own canonical and Open Graph URL. A `noindex,follow` directive keeps these copies out of search results. The homepage remains indexable.
+
+For eligible visits, filter Umami by entry path to distinguish the two links. Case studies retain that path, for example `/from/linkedin#lectern`. No campaign query is required. Both landing pages check GPC, Do Not Track, the saved footer opt-out and Umami’s disabled flag before loading the tracker and before sending a view.
 
 ## Analytics and verification
 
@@ -30,5 +34,5 @@ The [tracker configuration](https://docs.umami.is/docs/tracker-configuration) wa
 Previews, embedded pages and known automation suppress analytics. To exclude your own browser, use the tracker’s built-in switch: run `localStorage.setItem('umami.disabled', '1')` on the site. The before-send hook accepts only the router’s own pageviews.
 
 1. Run `npm test`. For an upgrade, also inspect a local copy of the public script and run `node tests/analytics.mjs /path/to/script.js` after building. Both tests mock network requests.
-2. After deployment, compare the response from `https://kaikueppers.com/u.js` with the upstream script. Verify both LinkedIn redirects and the HTTPS landing page without sending a test event.
+2. After deployment, compare the response from `https://kaikueppers.com/u.js` with the upstream script. Verify that both LinkedIn URLs return 200 with the expected share metadata and no Location header without sending a test event.
 3. Confirm pageviews, hash paths and campaign attribution in the portfolio dashboard after a genuine eligible visit. An HTTP response alone cannot confirm recording.

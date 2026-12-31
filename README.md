@@ -38,7 +38,7 @@ npm run dev
 | `npm test` | Builds the site, then tests the compiled app in jsdom and Umami pageviews with a mocked network |
 | `npm run preview` | Serves the last build |
 
-Local runs never send analytics. To also check the served files and redirects, keep `npm run preview -- --host 127.0.0.1` running and use this in a second terminal, changing the port if needed:
+Local runs never send analytics. To also check the served files and LinkedIn landing pages, keep `npm run preview -- --host 127.0.0.1` running and use this in a second terminal, changing the port if needed:
 
 ```sh
 node tests/site.mjs http://127.0.0.1:4173/

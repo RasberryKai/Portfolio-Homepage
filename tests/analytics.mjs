@@ -1,6 +1,6 @@
 // Optional argument: an inspected local copy of the public Umami tracker.
 // Neither mode loads external resources or sends real requests.
-import {html} from './build.mjs'
+import {html, builtPage} from './build.mjs'
 import routes from '../vercel.json' with {type:'json'}
 import {JSDOM, VirtualConsole} from 'jsdom'
 import assert from 'node:assert/strict'
@@ -30,7 +30,8 @@ const consoleLog = new VirtualConsole().on('jsdomError', e => errors.push(e.mess
 
 async function visit(url, setup = () => {}, referrer) {
   const views = []
-  const dom = new JSDOM(html, {url, referrer, pretendToBeVisual:true, runScripts:'dangerously',
+  const landing = routes.rewrites.find(rule => rule.source === new URL(url).pathname && rule.source.startsWith('/from/'))
+  const dom = new JSDOM(landing ? builtPage(landing.destination) : html, {url, referrer, pretendToBeVisual:true, runScripts:'dangerously',
     virtualConsole:consoleLog, beforeParse(w) {
       w.scrollTo = w.HTMLElement.prototype.scrollIntoView = () => {}
       w.ResizeObserver = class { observe() {} disconnect() {} unobserve() {} }
@@ -141,10 +142,33 @@ for (const [url, setup] of [
 }
 console.log('PASS  Automation, preview isolation, unsafe URL filtering and ignored privacy signals')
 
-for (const {destination} of routes.redirects) {
-  const entry = new URL(destination, home).href
-  const {w, views, load} = await visit(entry)
+for (const path of ['/from/linkedin', '/from/linkedin-about']) {
+  const entry = new URL(path, home).href
+  for (const setup of [
+    w => { w.navigator.globalPrivacyControl = true },
+    w => { w.navigator.doNotTrack = '1' },
+    w => { w.localStorage.plausible_ignore = 'true' },
+    w => { w.localStorage['umami.disabled'] = '1' },
+    w => Object.defineProperty(w.navigator, 'userAgent', {value:'LinkedInBot/1.0'})
+  ]) {
+    const {w, views, go} = await visit(entry, setup)
+    await go('lectern')
+    assert.ok(w.document.querySelector('.next-project'))
+    assert.equal(w.document.querySelector('script[src]'), null)
+    assert.deepEqual(views, [])
+    w.close()
+  }
+  {
+    const {w, views, load} = await visit(entry + '?utm_source=linkedin&token=private#lectern')
+    await load()
+    assert.deepEqual(views.map(v => v.url), [entry + '?utm_source=linkedin#lectern'])
+    w.close()
+  }
+  const {w, views, load} = await visit(entry, undefined, 'https://www.linkedin.com/in/private')
   await load()
+  assert.equal(w.document.querySelector('link[rel=canonical]').href, entry)
+  assert.equal(w.location.href, entry)
+  assert.equal(views[0].referrer, 'https://www.linkedin.com/')
   for (const selector of ['.cover.qualitas-pro', '.next-project', '.next-project', '.next-project', '.all-work', '.essay-link']) {
     w.document.querySelector(selector).click()
     await wait()
@@ -152,6 +176,12 @@ for (const {destination} of routes.redirects) {
   assert.deepEqual(views.map(view => view.url), [
     '', '#qualitas-pro', '#lectern', '#tradity', '#cgi-door-james', '', '#working-with-ai-agents'
   ].map(hash => entry + hash))
+  assert.equal(w.location.pathname, path)
+  assert.ok(views.slice(1).every(view => !view.referrer))
+  w.history.back()
+  await wait()
+  assert.equal(views.length, 8)
+  assert.equal(views.at(-1).url, entry)
   w.close()
 }
 assert.deepEqual(errors, [])
